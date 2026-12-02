@@ -148,9 +148,31 @@ jobs:
           tar czf ../../release/simc-macos-arm64.tar.gz simc
           cd ../..
 
+      # A release's created_at is its tagged commit's date. Tagging a fresh commit
+      # keeps the releases list newest-first; one file per type avoids rebase
+      # conflicts when weekly and nightly finish together.
+      - name: Checkout simc-builds
+        uses: actions/checkout@v4
+        with:
+          path: builds
+
+      - name: Commit release marker
+        id: marker
+        shell: bash
+        working-directory: builds
+        run: |
+          echo "${{ steps.tag.outputs.tag }}" > "latest-${{ inputs.release_type }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "latest-${{ inputs.release_type }}"
+          git diff --cached --quiet || git commit -q -m "release ${{ steps.tag.outputs.tag }}"
+          for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          target_commitish: ${{ steps.marker.outputs.sha }}
           tag_name: ${{ steps.tag.outputs.tag }}
           name: ${{ steps.tag.outputs.name }}
           body: |
